@@ -2,7 +2,6 @@
 # SID: 530478294
 
 import spacetools.constants as const
-import astropy.units as u
 
 import A1_form as form
 import A1_vec_transforms as vt
@@ -27,26 +26,29 @@ def question_1(a, e, i, RAAN, arg_per, f0, mu):
     simulation_time = 24*3600  # seconds
 
     # Propagate in perifocal frame
-    rx, ry, rz, t_eval = comp.sim_orbit(state0, simulation_time, mu)
+    r_pff, t_eval = comp.sim_orbit(state0, simulation_time, mu)
     
-    # Convert from Perifocal to ECI frame
-    rx_eci= vt.perifocal_to_eci(rx, i, RAAN, arg_per)
-    ry_eci= vt.perifocal_to_eci(ry, i, RAAN, arg_per)
-    rz_eci= vt.perifocal_to_eci(rz, i, RAAN, arg_per)
+    r_eci = np.zeros((len(r_pff.T), 3))
+    for j in range(len(r_pff.T)):
+        # Convert from Perifocal to ECI frame
+        r_eci[j] = vt.perifocal_to_eci(r_pff.T[j], i, RAAN, arg_per)
 
     # defining time array for ground track
-    alpha, dec_ang = vt.eci_to_lla((rx_eci, ry_eci, rz_eci), const.ROT_V_EARTH, t_eval)
+    alpha, dec_ang = vt.eci_to_lla(r_eci, const.ROT_V_EARTH, t_eval)
     
     # Plot 3d-plot and ground-track
-    plot.plot_3d_orbit(rx_eci, ry_eci, rz_eci)
-    plot.plot_ground_track_cartopy(alpha, dec_ang)
+    plot.plot_3d_orbit(r_eci)
+    plot.plot_ground_track(alpha, dec_ang)
 
-    return rx_eci, ry_eci, rz_eci, t_eval
+    # Plot ground track later if needed
+    return r_eci, t_eval
 
-def question_2(rx_eci, ry_eci, rz_eci, t_eval, mu ):
+def question_2(r_eci, t_eval, mu ):
     gs_lat_deg = -33.42
     gs_lon_deg = 149.58
     gs_h_km = 0.67
+    
+    rx_eci, ry_eci, rz_eci = r_eci.T
     
     # ---- Part 1: Range, Azimuth, Elevation ----
     r_site_ecef, rng_km, az_rad, el_rad = comp.compute_range_az_el(rx_eci, ry_eci, rz_eci, t_eval, 
@@ -55,7 +57,7 @@ def question_2(rx_eci, ry_eci, rz_eci, t_eval, mu ):
     # Save plots for appendix
     # Integrated coverage analysis with plotting
     visible_mask = plot.plot_sky_tracks(t_eval, az_rad, el_rad, rng_km, 
-                                           save_prefix="sat_over_USYD", min_elevation_deg=20.0)
+                                        min_elevation_deg=20.0)
     
     # ---- Part 2: Orbit Determination ----
     # Select realistic position vectors for each method
@@ -70,14 +72,8 @@ def question_2(rx_eci, ry_eci, rz_eci, t_eval, mu ):
     
     # Lambert Method
     print("\n[Lambert Method]")
-    v1_lamb, v2_lamb = od.lambert(lambert_vecs[0], lambert_vecs[1], lambert_dt, mu, is_prograde=True)  
-    print(v2_lamb)
+    v2_lamb = od.lambert(lambert_vecs[0], lambert_vecs[1], lambert_dt, mu, is_prograde=True)  
     comp.orbital_elements_from_state(lambert_vecs[1], v2_lamb, mu)
-
-    r_eci = np.array([
-        [rx_eci[i], ry_eci[i], rz_eci[i]] for i in random_idx
-    ])
-    print(f"time: {t_eval[random_idx]}")
 
     # Gauss Method  
     print("\n[Gauss Method]")
@@ -93,14 +89,13 @@ if __name__ == "__main__":
     mu = const.MU_EARTH / 1e9         # km^3/s^2
     
     # Known orbital elements (see 2.1 in report)
-    a = (earth_rad + 5000) * u.km   # semi-major axis (km)
-    e = 0.0 * u.one                # eccentricity
-    i = 34.0 * u.deg        # inclination (rad)
-    RAAN = 150.0 * u.deg           # Random RAAN value
-    arg_per = 0.0  * u.deg         # N/A for circular orbits
-    f0 = 0.0  * u.deg              # initial true anomaly (rad)
-    epoch = Time("2025-08-05 00:00:00", scale="utc")
+    a = earth_rad + 5000    # semi-major axis (km)
+    e = 0.0                 # eccentricity
+    i = m.radians(34.0)     # inclination (rad)
+    RAAN = m.radians(150.0) # Random RAAN value
+    arg_per = 0.0           # N/A for circular orbits
+    f0 = 0.0                # initial true anomaly (rad)
     
-    rx_eci, ry_eci, rz_eci, t_eval= question_1(a, e, i, RAAN, arg_per, f0, mu)
-    question_2(rx_eci, ry_eci, rz_eci, t_eval, mu)
+    r_eci, t_eval= question_1(a, e, i, RAAN, arg_per, f0, mu)
+    question_2(r_eci, t_eval, mu)
 

@@ -30,27 +30,28 @@ def two_body(t, y, mu):
 
 # Propagate orbit in the Perifocal frame
 def sim_orbit(state0 : tuple[np.ndarray, np.ndarray], 
-              orb_period: float,
+              sim_time: float,
               mu: float) -> tuple:
     """Simulating satellite orbit given radial and velocity vectors at 
     a given point in time
 
     Args:
         state0 (tuple[np.ndarray, np.ndarray]): position and velocity vectors respectively
-        orb_period (float): Orbital period of satellite
+        sim_time (float): simulation time
         mu (float): Gravitational constant
 
     Returns:
         tuple: x,y,z ECI arrays + time evaluation array
     """    
-    t_span = (0, orb_period)
-    t_eval = np.linspace(0, orb_period, 3600*3)
+    t_span = (0, sim_time)
+    t_eval = np.linspace(0, sim_time, 3600*3)
 
     sol = solve_ivp(two_body, t_span, state0, args=(mu,), t_eval=t_eval, rtol=1e-9, atol=1e-12)
     print("Orbit simulated!\n")
     
-    rx, ry, rz = sol.y[0], sol.y[1], sol.y[2]
-    return rx, ry, rz, t_eval
+    r_pff = sol.y[:3]
+
+    return r_pff, t_eval
 
 # Compute range, azimuth, elevation from ECI coordinates
 def compute_range_az_el(rx_eci : np.ndarray, ry_eci :np.ndarray, rz_eci :np.ndarray, 
@@ -75,7 +76,6 @@ def compute_range_az_el(rx_eci : np.ndarray, ry_eci :np.ndarray, rz_eci :np.ndar
     lat_rad = np.radians(gs_lat_deg)
     lon_rad = np.radians(gs_lon_deg)
     r_site_ecef = vt.geodetic_to_ecef(lat_rad, lon_rad, gs_h_km)
-    print(f"GS ECEF (km): {r_site_ecef}")
 
     az_list, el_list, rng_list = [], [], []
 
@@ -132,7 +132,7 @@ def coverage_analysis(times_s : np.ndarray, visible_mask : np.ndarray[bool], min
 
 def random_state_vector(rx_eci : np.ndarray, ry_eci : np.ndarray, rz_eci : np.ndarray, 
                         visible_mask : np.ndarray[bool], t_eval : np.ndarray, gs_lon_deg : float, gs_lat_deg : float, 
-                        gs_h_km: float=0.0):
+                        gs_h_km: float):
     """ Selects realistic position vectors for Gibbs, Lambert, and Gauss OD methods
     based on typical ground station tracking scenarios.
 
@@ -145,14 +145,13 @@ def random_state_vector(rx_eci : np.ndarray, ry_eci : np.ndarray, rz_eci : np.nd
         t_eval (np.ndarray): Corresponding time stamps (seconds)
         gs_lat_deg (float): latitude of ground-station (degrees)
         gs_lon_deg (float): longitude of ground station (degrees)
-        gs_h_km (float, optional): Ground station height above sea-level (km). Defaults to 0.
+        gs_h_km (float): Ground station height above sea-level (km)
     """    
     lat_rad = np.radians(gs_lat_deg)
     long_rad = np.radians(gs_lon_deg)
     
     # Stack into (N, 3) position matrix
     r_vectors = np.vstack((rx_eci, ry_eci, rz_eci)).T  # shape (N, 3)
-    total_points = len(r_vectors)
     
     # Coverage analysis to find passes
     pass_starts, pass_ends, _, _, _ = comp.coverage_analysis(t_eval, visible_mask)
@@ -161,6 +160,8 @@ def random_state_vector(rx_eci : np.ndarray, ry_eci : np.ndarray, rz_eci : np.nd
     # Select a random pass and random indices within that pass
     # This is to emulate realistic tracking scenarios, where observations are made during visible passes 
     # across relatively short time spans
+    
+    print("Generating realistic vector observations: ")
     pass_num = random.randint(2, len(pass_starts) - 1)
     gibbs_idx = random.choices(range(pass_starts[pass_num - 1], pass_ends[pass_num - 1]), k=3)
     gibbs_idx.sort()
@@ -190,25 +191,15 @@ def random_state_vector(rx_eci : np.ndarray, ry_eci : np.ndarray, rz_eci : np.nd
     
     los_vecs = gauss_vecs - gs_eci_array # vector from GS to satellite
     los_unit = los_vecs / np.linalg.norm(los_vecs, axis=1)[:, None]
-    
-    print(f"Gauss vecs: {gauss_vecs}")
-    print(f"gs_eci: {gs_eci_array}")
 
     norms = np.linalg.norm(los_vecs, axis=1)
     angles = [np.arccos(np.dot(los_vecs[i], los_vecs[j])/(norms[i]*norms[j]))
               for i in range(3) for j in range(i+1,3)]
     
-    print(f"angles: {angles}")
-    
-    # If angles too small (<5 deg), warn
-    if any(np.degrees(ang) < 5 for ang in angles):
-        print("Warning: LOS vectors nearly coplanar — Gauss may fail!")
-        exit(0)
-    
     print(f"\nSelected Indices for OD Methods: {gibbs_idx}"
-          f"\nGibbs Vectors (km): {gibbs_vecs}"
-          f"\nLambert Vectors (km): {lambert_vecs}, Δt = {lambert_dt:.1f} s"
-          f"\nGauss LOS Unit Vectors: {los_unit}")
+          f"\nGibbs Vectors (km):\n {gibbs_vecs}"
+          f"\nLambert Vectors (km):\n {lambert_vecs}, Δt = {lambert_dt:.1f} s"
+          f"\nGauss LOS Unit Vectors:\n {los_unit}")
     
     return gibbs_vecs, lambert_vecs, lambert_dt, los_unit, gibbs_idx
 

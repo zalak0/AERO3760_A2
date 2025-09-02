@@ -58,8 +58,7 @@ def eci_to_lla(r_eci: tuple[np.ndarray], omega_e: float, dt: np.ndarray) -> tupl
     Returns:
         tuple[np.ndarray, np.ndarray]: longitude, latitude arrays in degrees
     """
-    # Extract the component arrays from the tuple
-    rx_eci, ry_eci, rz_eci = r_eci
+    rx_eci, ry_eci, rz_eci = r_eci.T
     
     # Initialize output arrays
     alpha = np.zeros(len(rx_eci))
@@ -89,10 +88,6 @@ def eci_to_lla(r_eci: tuple[np.ndarray], omega_e: float, dt: np.ndarray) -> tupl
         # Right ascension (like celestial longitude)
         # Using the more robust arctan2 approach
         alpha[idx] = np.degrees(np.arctan2(y_ecef, x_ecef))
-        
-        # Ensure longitude is in [0, 360) range
-        if m< 0:
-            alpha[idx] += 360
     
     return alpha, dec_ang
 
@@ -196,6 +191,7 @@ def enu_to_range_azel(enu: np.ndarray) -> tuple:
     Args:
         enu (np.ndarray): satellite position in topcentric frame using 
                           ENU coordinate system
+
     Returns:
         tuple: (slant_range, azimuth_rad, elevation_rad) where:
       - azimuth is measured from North toward East, in [0, 2π)

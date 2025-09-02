@@ -87,9 +87,7 @@ def lambert(
     v1 = (1/g) * (r2 - f*r1)
     v2 = fdot*r1 + (gdot/g) * (r2 - f*r1)
     
-    print(r2, v2)
-    
-    return v1, v2
+    return v2
 
 def gauss(
     obs1: Tuple[np.ndarray, np.ndarray, float],
@@ -128,8 +126,6 @@ def gauss(
     tau_1 = t1 - t2
     tau_3 = t3 - t2
     tau = tau_3 - tau_1
-    
-    print(tau_1, tau_3, tau)
 
     R1 = vt.eci_to_ecef(R1_ecef, const.ROT_V_EARTH, t1, reverse=True)
     R2 = vt.eci_to_ecef(R2_ecef, const.ROT_V_EARTH, t2, reverse=True)
@@ -139,8 +135,6 @@ def gauss(
     p1 = np.cross(q2, q3)
     p2 = np.cross(q1, q3)
     p3 = np.cross(q1, q2)
-
-    print(f"R1, R2, R3: {R1}, {R2}, {R3}")
 
     D0 = np.dot(q1, p1)
     
@@ -166,6 +160,7 @@ def gauss(
     r2 = const.R_EARTH/1000 + 5000
 
     # Newton-Rhapson to determin r2 value
+    print("Estimating r2 magnitude:")
     for i in range(max_iter):
         F = r2**8 + a*r2**6 + b*r2**3 + c
         dFdr = 8*r2**7 + 6*a*r2**5 + 3*b*r2**2
@@ -176,7 +171,7 @@ def gauss(
         # Check convergence
         if abs(r2_new - r2) < tol:
             r2 = r2_new
-            print(f"Converged in {i+1} iterations: r2 = {r2}")
+            print(f"Converged in {i+1} iterations: r2 = {r2}\n")
             break
 
         r2 = r2_new
@@ -195,9 +190,6 @@ def gauss(
     r1_vec = R1 + rho1 * q1     # Equation (5.86a)
     r2_vec = R2 + rho2 * q2     # Equation (5.86b)
     r3_vec = R3 + rho3 * q3     # Equation (5.86c)
-    print(f"Magnitude r1: {np.linalg.norm(r1_vec)}")
-    print(f"Magnitude r2: {np.linalg.norm(r2_vec)}")
-    print(f"Magnitude r3: {np.linalg.norm(r3_vec)}\n")
         
     # Lagrangian coefficients
     f1 = 1 - 0.5 * (mu * tau_1**2)/(r2**3)     # Equation (5.99a)
@@ -210,6 +202,8 @@ def gauss(
 
     # ---- IMPROVEMENT ALGORITHM ----
     # Improve initial estimate to get more accurate orbital elements
+
+    print("Improving rho estimates for better r2 value")
 
     # Store initial values for iteration
     print(f"Initial slant ranges: rho1={rho1:.3f}, rho2={rho2:.3f}, rho3={rho3:.3f}")
@@ -267,11 +261,6 @@ def gauss(
 
     # Final positions and velocity
     r2_final = rho_new[1] * q2 + R2
-    r1_final = rho_new[0] * q1 + R1
-    r3_final = rho_new[2] * q3 + R3
     v2_final = v2_current
-    print(r2_final, v2_final)
-    
-    r2_final, v2_final
     
     return r2_final, v2_final

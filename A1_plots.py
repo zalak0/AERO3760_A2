@@ -1,43 +1,45 @@
 import spacetools
+import spacetools.constants as const
 import A1_computation as comp
-
-from poliastro.bodies import Earth
-from poliastro.twobody import Orbit
-from astropy.time import Time, TimeDelta
-from astropy.coordinates import GCRS, ITRS, EarthLocation, CartesianRepresentation
-
 
 import matplotlib.pyplot as plt
 import numpy as np
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
-import numpy as np  
 
-def plot_3d_orbit(rx_eci : list[float], ry_eci : list[float], rz_eci : list[float]) -> None:
+def plot_3d_orbit( r_eci :np.ndarray)-> None:
     """Plots the 3D orbit of the satellite in ECI frame
     Args:
-        rx_eci (list[float]): x coordinates in ECI frame   
-        ry_eci (list[float]): y coordinates in ECI frame
-        rz_eci (list[float]): z coordinates in ECI frame
+        r_eci (np.ndarrray): Position vector of satellite in ECI frame over time
     Returns:
-        None: _description_
+        None
     """
+    traj_eci = r_eci.T
     
-        
-    # Plot orbit
-    fig = plt.figure(figsize=(8, 8))
-    ax = fig.add_subplot(111, projection='3d')
-    ax.plot(rx_eci, ry_eci, rz_eci, label='Satellite Orbit')
-    ax.scatter(0, 0, 0, color='blue', label='Earth', s=100)
-    ax.set_title('Satellite Orbit in ECI Frame')       
-    ax.set_xlabel('X (km)')
-    ax.set_ylabel('Y (km)') 
-    ax.set_zlabel('Z (km)')
-    ax.legend()
+    fig_3d = plt.figure()
+    ax_3d = fig_3d.add_subplot(111, projection='3d')
+
+    # Use spacetools plotting
+    spacetools.plot_orbit_3d(ax_3d, traj_eci, color='red', label='Trajectory', zorder=20)
+
+    ax_3d.set_title('3D Orbit Plot')
+    ax_3d.set_xlabel('X Position (km)')
+    ax_3d.set_ylabel('Y Position (km)')
+    ax_3d.set_zlabel('Z Position (km)')
+    ax_3d.set_aspect('equal')
+
+    # Plot Earth sphere (like in your first example)
+    earth_radius = const.R_EARTH * 1e-3
+    U, V = np.mgrid[0:2*np.pi:100j, 0:np.pi:50j]
+    x = earth_radius * np.outer(np.cos(U), np.sin(V))
+    y = earth_radius * np.outer(np.sin(U), np.sin(V))
+    z = earth_radius * np.outer(np.ones(np.size(U)), np.cos(V))
+    ax_3d.plot_surface(x, y, z, color='blue', alpha=0.8, zorder=10)
+
+    ax_3d.view_init(elev=20, azim=50)
+    ax_3d.legend()
     plt.show()
     print("3D Orbit plotted!\n")
 
-def plot_ground_track_cartopy(longitude, latitude, title="Satellite Ground Track"):
+def plot_ground_track(longitude, latitude, title="Satellite Ground Track"):
     """
     Plot ground track with world map using Cartopy
     
@@ -46,6 +48,11 @@ def plot_ground_track_cartopy(longitude, latitude, title="Satellite Ground Track
         latitude (np.ndarray): Latitude array in degrees [-90, 90]
         title (str): Plot title
     """
+        
+    latlon = np.array([
+        latitude,    # latitudes (your dec_ang)
+        longitude       # longitudes (your alpha)
+    ])
     
     fig_groundtrack = plt.figure()
     ax_groundtrack = fig_groundtrack.add_subplot(111)
@@ -67,42 +74,7 @@ def plot_ground_track_cartopy(longitude, latitude, title="Satellite Ground Track
     )
 
     ax_groundtrack.set_title('Ground Track')
-    
-    # Convert longitude to [-180, 180] range if needed
-    longitude_180 = np.where(longitude > 180, longitude - 360, longitude)
-    longitude_180[longitude_180 > 179] = np.nan
-    
-    # Create figure with map projection
-    fig = plt.figure(figsize=(15, 8))
-    ax = plt.axes(projection=ccrs.PlateCarree())
-    
-    # Add map features
-    ax.add_feature(cfeature.LAND, color='lightgray')
-    ax.add_feature(cfeature.OCEAN, color='lightblue')
-    ax.add_feature(cfeature.COASTLINE, linewidth=0.5)
-    ax.add_feature(cfeature.BORDERS, linewidth=0.5)
-    ax.add_feature(cfeature.LAKES, color='lightblue')
-    ax.add_feature(cfeature.RIVERS, color='blue', linewidth=0.5)
-    
-    # Add gridlines
-    gl = ax.gridlines(draw_labels=True, dms=False, x_inline=False, y_inline=False)
-    gl.top_labels = False
-    gl.right_labels = False
-    
-    # Plot ground track
-    ax.plot(longitude_180, latitude, 'r-', linewidth=2, transform=ccrs.PlateCarree(), 
-            label='Ground Track')
-    ax.scatter(longitude_180[0], latitude[0], color='green', s=100, label='Start', zorder=5)
-    ax.scatter(longitude_180[-1], latitude[-1], color='red', s=100, label='End', zorder=5)
-    
-    # Set global extent
-    ax.set_global()
-    
-    plt.title(title, fontsize=14)
-    plt.legend()
-    plt.tight_layout()
     plt.show()
-    
 
 def plot_sky_tracks(
     times_s : np.ndarray, 
@@ -124,8 +96,6 @@ def plot_sky_tracks(
     """    
     times_s = np.asarray(times_s)
     
-    print(f"Range: {min(rng_km):.1f} to {max(rng_km):.1f} km")
-
     # Create visibility mask
     visible_mask = el_rad > np.radians(min_elevation_deg)
     
@@ -151,8 +121,12 @@ def plot_sky_tracks(
         duration_min = (times_s[end-1] - times_s[start]) / 60
         max_el_deg = np.degrees(np.max(el_rad[start:end]))
         min_range_km = np.min(pass_ranges)
+        max_range_km = np.max(pass_ranges)
         
-        print(f"Pass {i+1}: {duration_min:.1f} min, max elevation: {max_el_deg:.1f}°, min range: {min_range_km:.1f} km")
+        print(f"Pass {i+1}: {duration_min:.1f} min, \
+                max elevation: {max_el_deg:.1f}°, \
+                min range: {min_range_km:.1f} km \
+                max range: {max_range_km:.1f} km")
         
         # Plot this pass with the assigned color
         plt.plot(pass_times, pass_ranges, color=colors[i], linewidth=3, alpha=0.8, 
