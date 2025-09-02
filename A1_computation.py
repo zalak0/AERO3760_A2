@@ -130,78 +130,74 @@ def coverage_analysis(times_s : np.ndarray, visible_mask : np.ndarray[bool], min
     
     return pass_starts, pass_ends, total_visible_time, coverage_percentage, total_simulation_time
 
-def random_state_vector(rx_eci : np.ndarray, ry_eci : np.ndarray, rz_eci : np.ndarray, 
-                        visible_mask : np.ndarray[bool], t_eval : np.ndarray, gs_lon_deg : float, gs_lat_deg : float, 
-                        gs_h_km: float):
-    """ Selects realistic position vectors for Gibbs, Lambert, and Gauss OD methods
+def random_state_vector(rx_eci: np.ndarray, ry_eci: np.ndarray, rz_eci: np.ndarray, 
+                        visible_mask: np.ndarray, t_eval: np.ndarray, 
+                        gs_lon_deg: float, gs_lat_deg: float, gs_h_km: float,
+                        max_attempts: int = 10, coplanarity_tol: float = 1e-3):
+    """
+    Selects realistic position vectors for Gibbs, Lambert, and Gauss OD methods
     based on typical ground station tracking scenarios.
 
     Args:
-        rx_eci (np.ndarray): position of Satellite in X-axis in ECI frame (km)
-        ry_eci (np.ndarray): position of Satellite in Y-axis in ECI frame (km)
-        rz_eci (np.ndarray): position of Satellite in Z-axis in ECI frame (km) 
-        visible_mask (np.ndarray[bool]): visible_mask (np.ndarray[bool]): boolean array that determines 
-                                        when current elevation > minimum elevation
-        t_eval (np.ndarray): Corresponding time stamps (seconds)
-        gs_lat_deg (float): latitude of ground-station (degrees)
-        gs_lon_deg (float): longitude of ground station (degrees)
-        gs_h_km (float): Ground station height above sea-level (km)
+        rx_eci, ry_eci, rz_eci (np.ndarray): Satellite position components in ECI frame (km)
+        visible_mask (np.ndarray[bool]): Boolean array marking visibility intervals
+        t_eval (np.ndarray): Time stamps (seconds)
+        gs_lat_deg, gs_lon_deg (float): Ground station latitude and longitude (degrees)
+        gs_h_km (float): Ground station height above sea level (km)
+        max_attempts (int): Max attempts to find non-coplanar LOS vectors
+        coplanarity_tol (float): Threshold for rejecting near-coplanar LOS geometry
     """    
     lat_rad = np.radians(gs_lat_deg)
-    long_rad = np.radians(gs_lon_deg)
+    lon_rad = np.radians(gs_lon_deg)
     
     # Stack into (N, 3) position matrix
     r_vectors = np.vstack((rx_eci, ry_eci, rz_eci)).T  # shape (N, 3)
     
     # Coverage analysis to find passes
     pass_starts, pass_ends, _, _, _ = comp.coverage_analysis(t_eval, visible_mask)
-    
-    
-    # Select a random pass and random indices within that pass
-    # This is to emulate realistic tracking scenarios, where observations are made during visible passes 
-    # across relatively short time spans
-    
-    print("Generating realistic vector observations: ")
-    pass_num = random.randint(2, len(pass_starts) - 1)
-    gibbs_idx = random.choices(range(pass_starts[pass_num - 1], pass_ends[pass_num - 1]), k=3)
-    gibbs_idx.sort()
-    
-   # Pre-allocate 3x3 array for 3 observation points
-    gs_eci_array = np.zeros((3, 3))
-    
+
     # Calculate ground station position in ECEF
-    gs_ecef = vt.geodetic_to_ecef(lat_rad, long_rad, gs_h_km)
+    gs_ecef = vt.geodetic_to_ecef(lat_rad, lon_rad, gs_h_km)
 
-    # Check angular separation
-    gibbs_vecs = r_vectors[gibbs_idx]
+    for attempt in range(max_attempts):
+        print(f"\nAttempt {attempt+1}/{max_attempts}: Generating realistic vector observations...")
+        
+        # Select random pass and random indices
+        pass_num = random.randint(2, len(pass_starts) - 1)
+        gibbs_idx = random.sample(range(pass_starts[pass_num - 1], pass_ends[pass_num - 1]), k=3)
+        gibbs_idx.sort()
 
-    # ---- Lambert Method ----
-    # Choose two points from the same pass, but spaced apart by 10-60 minutes
-    lambert_vecs = r_vectors[gibbs_idx[:2]]
-    lambert_dt = abs(t_eval[gibbs_idx[1]] - t_eval[gibbs_idx[0]])
-    
-    # ---- Gauss Method ----
-    # For Gauss: Use the same 3 points as Gibbs but convert to line-of-sight
-    gauss_vecs = r_vectors[gibbs_idx]
-    gs_eci_array = np.zeros((3, 3))
-    
-    for i, idx in enumerate(gibbs_idx):
-        actual_time = t_eval[idx]
-        gs_eci_array[i] = vt.eci_to_ecef(gs_ecef, const.ROT_V_EARTH, actual_time, reverse=True)
-    
-    los_vecs = gauss_vecs - gs_eci_array # vector from GS to satellite
-    los_unit = los_vecs / np.linalg.norm(los_vecs, axis=1)[:, None]
+        # Extract Gibbs vectors
+        gibbs_vecs = r_vectors[gibbs_idx]
 
-    norms = np.linalg.norm(los_vecs, axis=1)
-    angles = [np.arccos(np.dot(los_vecs[i], los_vecs[j])/(norms[i]*norms[j]))
-              for i in range(3) for j in range(i+1,3)]
-    
-    print(f"\nSelected Indices for OD Methods: {gibbs_idx}"
-          f"\nGibbs Vectors (km):\n {gibbs_vecs}"
-          f"\nLambert Vectors (km):\n {lambert_vecs}, Δt = {lambert_dt:.1f} s"
-          f"\nGauss LOS Unit Vectors:\n {los_unit}")
-    
-    return gibbs_vecs, lambert_vecs, lambert_dt, los_unit, gibbs_idx
+        # Lambert: first two points
+        lambert_vecs = r_vectors[gibbs_idx[:2]]
+        lambert_dt = abs(t_eval[gibbs_idx[1]] - t_eval[gibbs_idx[0]])
+
+        # Gauss: LOS vectors
+        gs_eci_array = np.zeros((3, 3))
+        for i, idx in enumerate(gibbs_idx):
+            actual_time = t_eval[idx]
+            gs_eci_array[i] = vt.eci_to_ecef(gs_ecef, const.ROT_V_EARTH, actual_time, reverse=True)
+        
+        los_vecs = gibbs_vecs - gs_eci_array  # GS → satellite
+        los_unit = los_vecs / np.linalg.norm(los_vecs, axis=1)[:, None]
+
+        # --- Coplanarity check using triple scalar product ---
+        vol = np.abs(np.dot(los_unit[0], np.cross(los_unit[1], los_unit[2])))
+        
+        if vol > coplanarity_tol:  # Good geometry
+            print(f"\n✅ Good geometry found (triple product = {vol:.3e})")
+            print(f"\nGibbs Vectors (km):\n {gibbs_vecs}"
+                  f"\nLambert Vectors (km):\n {lambert_vecs}, Δt = {lambert_dt:.1f} s"
+                  f"\nGauss LOS Unit Vectors:\n {los_unit}")
+            return gibbs_vecs, lambert_vecs, lambert_dt, los_unit, gibbs_idx
+        else:
+            print(f"⚠️ Coplanarity issue (triple product = {vol:.3e}), retrying...")
+
+    # If loop exits, no good geometry was found
+    raise RuntimeError("Failed to find non-coplanar LOS vectors after maximum attempts.")
+
 
 def orbital_elements_from_state(r_vec, v_vec, mu):
     """Calculates the orbital elements from the state vectors.

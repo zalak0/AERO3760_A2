@@ -201,7 +201,7 @@ def enu_to_range_azel(enu: np.ndarray) -> tuple:
     slant_range = np.linalg.norm(enu)
     
     # Elevation angle (angle above horizontal plane)
-    elevation = elevation = np.arctan2(U, np.sqrt(E**2 + N**2))
+    elevation = np.arctan2(U, np.sqrt(E**2 + N**2))
     
     # Azimuth angle (from North toward East)
     azimuth = np.arctan2(E, N)

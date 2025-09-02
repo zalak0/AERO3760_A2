@@ -157,27 +157,10 @@ def gauss(
     c = -(mu**2 * B**2)     # TODO: Equation (5.117c)
     
     # Initial estimate (approximating to known radius of satellite orbit)
-    r2 = const.R_EARTH/1000 + 5000
-
-    # Newton-Rhapson to determin r2 value
-    print("Estimating r2 magnitude:")
-    for i in range(max_iter):
-        F = r2**8 + a*r2**6 + b*r2**3 + c
-        dFdr = 8*r2**7 + 6*a*r2**5 + 3*b*r2**2
-        delta = F/dFdr
-        r2_new = r2 -  delta
-        print(f"Current r2 {r2_new}, Update: {delta}")
-
-        # Check convergence
-        if abs(r2_new - r2) < tol:
-            r2 = r2_new
-            print(f"Converged in {i+1} iterations: r2 = {r2}\n")
-            break
-
-        r2 = r2_new
-    else:
-        print("Warning: Newton-Raphson did not converge.")
-
+    Px = [1, 0 , a, 0, 0, b, 0, 0, c]
+    Px_roots = np.roots(Px)
+    r2_possible = Px_roots[(Px_roots > 0) & np.isreal(Px_roots)]
+    r2 = np.real(r2_possible[0])
     
     # Calculate slant ranges
     rho1 = (1/D0) * ((6*(D31*(tau_1/tau_3) + D21*(tau/tau_3)) * r2**3 + 
