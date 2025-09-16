@@ -120,24 +120,18 @@ def question_1():
     
     # Simulate ground-track for 24 hours
     time_sim = 24 * 3600
-    points_sim = time_sim/(5 * 60)     # Time of simulation/increment for amount of points to simulate
+    points_sim = int(time_sim/(5 * 60))     # Time of simulation/increment for amount of points to simulate
 
     # Simulate ground-tracks for ideal and j2 and output tuples of arrays
-    Gals_gt, Gals_eci = sim.sim_ground_track_reformatted(synced_sats, len(satellites_info), time_sim, points_sim)
+    Gals_longitude, Gals_latitude, Gals_x_eci, Gals_y_eci, Gals_z_eci = \
+        sim.sim_ground_track_reformatted(synced_sats, len(satellites_info), 
+                                         time_sim, points_sim, omega_e, mu, earth_rad)
 
-    fig = plt.figure()
-    ax = plt.axes(projection='3d')
     # Orbit in ECI frame
-    plot.plot_eci(fig, ax, Gal_5_eci, earth_rad, "Galileo 5")
-    plot.plot_eci(fig, ax, Gal_6_eci, earth_rad, "Galileo 6")
-    plot.plot_eci(fig, ax, Gal_7_eci, earth_rad, "Galileo 7")
-    plot.plot_eci(fig, ax, Gal_8_eci, earth_rad, "Galileo 8")
-    plot.plot_eci(fig, ax, Gal_9_eci, earth_rad, "Galileo 9")
-    plot.plot_eci(fig, ax, Gal_10_eci, earth_rad, "Galileo 10")
-    plot.plot_eci(fig, ax, Gal_11_eci, earth_rad, "Galileo 11")
-    plot.plot_eci(fig, ax, Gal_12_eci, earth_rad, "Galileo 12", show = True)
+    plot.plot_eci_reformatted(synced_sats, Gals_x_eci, Gals_y_eci, Gals_z_eci,
+                              len(satellites_info), earth_rad)
 
-    plot.plot_ground_track(Gal_5_gt)  
+    plot.plot_ground_track(Gals_longitude, Gals_latitude)  
 
 if __name__ == "__main__":
     question_1()

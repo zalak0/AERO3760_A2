@@ -96,7 +96,8 @@ def sim_ground_track(
         return (alpha, dec_ang), (x_eci, y_eci, z_eci)
     
 def sim_ground_track_reformatted(
-    Galileo_stats, num_sats, time_sim, points_sim, omega_e, mu ) -> tuple[np.ndarray, np.ndarray,np.ndarray, np.ndarray, np.ndarray]:
+    Galileo_stats, num_sats, time_sim, points_sim, 
+    omega_e, mu, earth_rad ) -> tuple[np.ndarray, np.ndarray,np.ndarray, np.ndarray, np.ndarray]:
     
     """Simulates the ground-track of a satellite in semi-ideal conditions (without account of J2)
 
@@ -113,18 +114,28 @@ def sim_ground_track_reformatted(
         tuple[np.ndarray, np.ndarray]: latitude and longitude arrays to plot
         aswell as x,y and z components of ECI orbit
     """
-    for i in range(num_sats):
-        period, semimajor_axis = 
     
-        inc_ang, raan, eccentricity, arg_per, mean_anomaly, _ = Galileo_tle
+    alpha_sats = np.zeros((num_sats, points_sim))
+    dec_ang_sats = np.zeros((num_sats, points_sim))
+    x_eci_sats = np.zeros((num_sats, points_sim))
+    y_eci_sats = np.zeros((num_sats, points_sim))
+    z_eci_sats = np.zeros((num_sats, points_sim))
+    
+    for i in range(num_sats):
         
-        print("Simulating orbit for ...")
+        print(f"Simulating orbit for {Galileo_stats[i]["name"]}...")
+        period, semimajor_axis = \
+            form.calculate_orbital_parameters(Galileo_stats[i]["eccentricity"],
+                                              Galileo_stats[i]["mean_motion"],
+                                              mu, earth_rad)
 
         # The time the satellite has covered w.r.t perigee
-        t0 = np.radians(mean_anomaly)/(2*np.pi) * period
+        t0 = np.radians(Galileo_stats[i]["mean_anomaly"])/(2*np.pi) * period
 
         # Initial vector for numerical analysis
-        y0 = [np.radians(raan), np.radians(arg_per), np.radians(mean_anomaly)]
+        y0 = [np.radians(Galileo_stats[i]["raan"]), 
+              np.radians(Galileo_stats[i]["arg_perigee"]), 
+              np.radians(Galileo_stats[i]["mean_anomaly"])]
 
         # The time span of the simulation
         t_span = [t0, t0 + time_sim]
@@ -134,22 +145,30 @@ def sim_ground_track_reformatted(
         t_eval = np.linspace(t_span[0], t_span[1], int(points_sim))
 
         # Solve the differential equations
-        sol = solve_ivp(orbital_derivatives, t_span, y0, args=(eccentricity, semimajor_axis,
-                                                            inc_ang, 0, period, 0 ,
-                                                            mu, "ideal"), t_eval=t_eval)
+        sol = solve_ivp(orbital_derivatives, 
+                        t_span, y0, 
+                        args=(Galileo_stats[i]["eccentricity"], semimajor_axis,
+                              Galileo_stats[i]["inclination"], 0, period, 0 ,
+                              mu, "ideal"), t_eval=t_eval)
 
         # Extract results
         raan_sol, omega_sol, mean_anomaly_sol = sol.y
 
         # Simulate the latitude and longitude of the satellite (to represent ground-track)
-        alpha, dec_ang, x_eci, y_eci, z_eci, v_eci =  sim_orbit_values(eccentricity, semimajor_axis,
-                                                                inc_ang, t_eval, raan_sol,
-                                                                omega_sol, mean_anomaly_sol,
-                                                                omega_e, mu)
-    if vel:
-        return (x_eci, y_eci, z_eci), v_eci
-    else:
-        return (alpha, dec_ang), (x_eci, y_eci, z_eci)    
+        alpha, dec_ang, x_eci, y_eci, z_eci, v_eci =  \
+                sim_orbit_values(Galileo_stats[i]["eccentricity"], semimajor_axis,
+                                 Galileo_stats[i]["inclination"], t_eval, raan_sol,
+                                 omega_sol, mean_anomaly_sol,
+                                 omega_e, mu)
+
+        alpha_sats[i] = alpha
+        dec_ang_sats[i] = dec_ang
+        x_eci_sats[i] = x_eci
+        y_eci_sats[i] = y_eci
+        z_eci_sats[i] = z_eci
+
+    return alpha_sats, dec_ang_sats, x_eci_sats, y_eci_sats, z_eci_sats
+
 
 def sim_orbit_values(
     eccentricity : float, semimajor_axis : float, inc_ang : float,
