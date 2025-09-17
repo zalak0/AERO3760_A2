@@ -52,3 +52,24 @@ def calculate_orbital_parameters(eccentricity : float, mean_motion : float, mu :
     print(f"Angular momentum (km^2/s):         {angular_momentum:.3f}", end="\n\n")
 
     return period, semimajor_axis
+
+def utc_to_jd(year : int, month : int, day : int, 
+              hour: int =0, minute: int =0, second: int =0) -> float:
+    """
+    Convert UTC date and time to Julian Date.   
+    """
+
+    j0 = 367 * year - np.floor((7 * (year + np.floor((month + 9) / 12))) / 4) \
+        + np.floor((275 * month) / 9) + day + 1721013.5
+    j1 = (hour + minute / 60 + second / 3600) / 24
+    jd = j0 + j1
+    
+    print(f"Julian date: {jd}")
+    return jd
+
+def propagate_mean_anomaly(M0: float, n: float, dt_days: float):
+    """Propagate mean anomaly forward in time"""
+    # n is in revolutions per day, convert to degrees per day
+    n_deg_per_day = n * 360.0
+    M = M0 + n_deg_per_day * dt_days
+    return M % 360.0  # Keep within 0-360 degrees

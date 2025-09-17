@@ -37,65 +37,8 @@ def orbital_derivatives(t : tuple[float], y : tuple[float], eccentricity: float,
     dmean_dt = 2 * np.pi / period
 
     return [draan_dt, domega_dt, dmean_dt]
-
-def sim_ground_track(
-    Galileo_tle : tuple[float], 
-    period : float, semimajor_axis : float, 
-    omega_e : float, mu : float, time_sim : tuple[float], 
-    points_sim : int, vel = 0
-    ) -> tuple[np.ndarray, np.ndarray,np.ndarray, np.ndarray, np.ndarray]:
     
-    """Simulates the ground-track of a satellite in semi-ideal conditions (without account of J2)
-
-    Args:
-        Galileo_tle tuple[float] = Includes  inclination angle (deg), Right angle of ascension (deg), eccentricity,
-                                    Argument of perigee (deg), mean_anomaly (deg) and mean motion (rev/day)
-        period (float): 
-        omega_e (float): Rotational constant of Earth (rad/s)
-        mu (float): Gravitational constant
-        time_sim (tuple[float]): Simulation time (s)
-        points_sim (tuple[float]): Frequency of calculation within simulation
-
-    Returns:
-        tuple[np.ndarray, np.ndarray]: latitude and longitude arrays to plot
-        aswell as x,y and z components of ECI orbit
-    """
-    inc_ang, raan, eccentricity, arg_per, mean_anomaly, _ = Galileo_tle
-    
-    print("Simulating orbit for ...")
-
-    # The time the satellite has covered w.r.t perigee
-    t0 = np.radians(mean_anomaly)/(2*np.pi) * period
-
-    # Initial vector for numerical analysis
-    y0 = [np.radians(raan), np.radians(arg_per), np.radians(mean_anomaly)]
-
-    # The time span of the simulation
-    t_span = [t0, t0 + time_sim]
-
-    # The amount of points that will be calculated within the
-    # respected time span.
-    t_eval = np.linspace(t_span[0], t_span[1], int(points_sim))
-
-    # Solve the differential equations
-    sol = solve_ivp(orbital_derivatives, t_span, y0, args=(eccentricity, semimajor_axis,
-                                                           inc_ang, 0, period, 0 ,
-                                                           mu, "ideal"), t_eval=t_eval)
-
-    # Extract results
-    raan_sol, omega_sol, mean_anomaly_sol = sol.y
-
-    # Simulate the latitude and longitude of the satellite (to represent ground-track)
-    alpha, dec_ang, x_eci, y_eci, z_eci, v_eci =  sim_orbit_values(eccentricity, semimajor_axis,
-                                                            inc_ang, t_eval, raan_sol,
-                                                            omega_sol, mean_anomaly_sol,
-                                                            omega_e, mu)
-    if vel:
-        return (x_eci, y_eci, z_eci), v_eci
-    else:
-        return (alpha, dec_ang), (x_eci, y_eci, z_eci)
-    
-def sim_ground_track_reformatted(
+def sim_orbits_and_gt(
     Galileo_stats, num_sats, time_sim, points_sim, 
     omega_e, mu, earth_rad ) -> tuple[np.ndarray, np.ndarray,np.ndarray, np.ndarray, np.ndarray]:
     
