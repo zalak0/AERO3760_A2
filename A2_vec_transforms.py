@@ -159,3 +159,100 @@ def elements_to_perifocal(a : float, e : float, theta : float, mu: float) -> tup
                     dtype = np.float64)
     return r_p, v_p
 
+def eci_to_ecef(
+    vector: np.ndarray,
+    omega_e : float,
+    delta_t : float,
+    reverse = False,
+) -> np.ndarray:
+    """Converts a vector in ECI frame to ECEF using a rotational matrix
+
+    Args:
+        vector (tuple[float]): Initial ECI vector
+        omega_e (float): Rotational constant of earth (rad/s)
+        delta_t (float): Time since beginning of simulation
+
+    Returns:
+        np.ndarray: returns ECEF vector/array
+    """
+    # Compute Earth's rotation angle (in radians)
+    theta_earth = omega_e * delta_t
+
+    rot_matrix = np.array([
+        [ np.cos(theta_earth), -np.sin(theta_earth), 0],
+        [ np.sin(theta_earth),  np.cos(theta_earth), 0],
+        [ 0,                   0,                   1]
+    ])
+    
+    if reverse:
+        rot_matrix =  np.linalg.inv(rot_matrix)  # Invert for reverse transformation
+
+    vec_new = rot_matrix @ vector
+    return vec_new
+
+def ecef_to_enu(r_ecef: np.ndarray, r_site_ecef: np.ndarray, 
+                lat_rad: float, lon_rad: float, reverse: bool = False) -> np.ndarray:
+    """
+    Convert ECEF coordinates to ENU coordinates.
+    
+    Args:
+        r_ecef: Satellite position in ECEF frame
+        r_site_ecef: Ground station position in ECEF frame  
+        lat_rad: Ground station latitude in radians
+        lon_rad: Ground station longitude in radians
+    
+    Returns:
+        enu: Position vector in ENU frame [East, North, Up]
+    """
+    
+    # Vector from ground station to satellite in ECEF
+    ecef_relative = r_ecef - r_site_ecef
+    
+    # Transformation matrix from ECEF to ENU
+    sin_lat = np.sin(lat_rad)
+    cos_lat = np.cos(lat_rad)
+    sin_lon = np.sin(lon_rad)
+    cos_lon = np.cos(lon_rad)
+    
+    # ENU transformation matrix
+    R_ecef_to_enu = np.array([
+        [-sin_lon, cos_lon, 0],
+        [-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat],
+        [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat]
+    ])
+    
+    if reverse:
+        R_ecef_to_enu = np.linalg.inv(R_ecef_to_enu)
+    
+    enu = R_ecef_to_enu @ ecef_relative
+
+    return enu
+
+def enu_to_range_azel(enu: np.ndarray) -> tuple:
+    """ 
+    Compute range, azimuth and elevation from an ENU vector.
+    Input ENU is [E, N, U] (units can be km, m, etc).
+
+    Args:
+        enu (np.ndarray): satellite position in topcentric frame using 
+                          ENU coordinate system
+
+    Returns:
+        tuple: (slant_range, azimuth_rad, elevation_rad) where:
+      - azimuth is measured from North toward East, in [0, 2π)
+      - elevation in radians in [-π/2, +π/2]
+    """    
+    E, N, U = enu[0], enu[1], enu[2]
+    slant_range = np.linalg.norm(enu)
+    
+    # Elevation angle (angle above horizontal plane)
+    elevation = np.arctan2(U, np.sqrt(E**2 + N**2))
+    
+    # Azimuth angle (from North toward East)
+    azimuth = np.arctan2(E, N)
+    
+    # Ensure azimuth is in [0, 2π)
+    if azimuth < 0:
+        azimuth += 2 * np.pi
+
+    return slant_range, azimuth, elevation

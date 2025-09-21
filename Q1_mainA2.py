@@ -8,64 +8,10 @@ import random
 import A2_simulation as sim
 import A2_plots as plot
 import A2_TLEs as tle
+import A2_vec_transforms as vt
+import A2_computation as comp
 
-def position_at_3_times(Gals_longitude, Gals_latitude, 
-                        Gals_x_eci, Gals_y_eci, Gals_z_eci,
-                        num_sats :float, points_sim : float):
-
-    t1, t2, t3 = random.sample(range(points_sim + 1), 3)
-    
-    x_eci = np.zeros((num_sats, 3))
-    y_eci = np.zeros((num_sats, 3))
-    z_eci = np.zeros((num_sats, 3))
-    lon = np.zeros((num_sats, 3))
-    lat = np.zeros((num_sats, 3))
-    
-    times = [t1, t2, t3]
-    
-    for i in range(num_sats):
-        for t in range(len(times)):
-            x_eci[i][t] = Gals_x_eci[i][times[t]]
-            y_eci[i][t] = Gals_y_eci[i][times[t]]
-            z_eci[i][t] = Gals_z_eci[i][times[t]]
-            lon[i][t] = Gals_longitude[i][times[t]]
-            lat[i][t] = Gals_latitude[i][times[t]]
-
-def position_at_3_times(Gals_longitude, Gals_latitude, 
-                        Gals_x_eci, Gals_y_eci, Gals_z_eci,
-                        num_sats: int, points_sim: int):
-    
-    # Select 3 random time indices
-    t1, t2, t3 = sorted(random.sample(range(points_sim + 1), 3))
-    times = [t1, t2, t3]
-    time_labels = ['Early', 'Mid', 'Late']
-    
-    # Initialize arrays
-    x_eci = np.zeros((num_sats, 3))
-    y_eci = np.zeros((num_sats, 3))
-    z_eci = np.zeros((num_sats, 3))
-    lon = np.zeros((num_sats, 3))
-    lat = np.zeros((num_sats, 3))
-    
-    # Extract positions at the 3 time epochs
-    for i in range(num_sats):
-        for t in range(len(times)):
-            x_eci[i][t] = Gals_x_eci[i][times[t]]
-            y_eci[i][t] = Gals_y_eci[i][times[t]]
-            z_eci[i][t] = Gals_z_eci[i][times[t]]
-            lon[i][t] = Gals_longitude[i][times[t]]
-            lat[i][t] = Gals_latitude[i][times[t]]
-
-    plot.plot_satellites_at_3_times(x_eci, y_eci, z_eci, lat, lon, 
-                                    times, time_labels, num_sats)
-
-    # Print selected times for reference
-    print(f"Selected time indices: {times}")
-    print(f"This represents times: {[t*5 for t in times]} minutes into the simulation")
-    
-    return x_eci, y_eci, z_eci, lon, lat, times
-    
-def question_1():
+def question_1_part1():
     mu = const.MU_EARTH/1e9 #In km^3/s^2
     earth_rad = const.R_EARTH/1e3 # In km
     omega_e = const.ROT_V_EARTH
@@ -93,7 +39,7 @@ def question_1():
     points_sim = int(time_sim/(5 * 60))     # Time of simulation/increment for amount of points to simulate
 
     # Simulate ground-tracks for ideal and j2 and output tuples of arrays
-    Gals_longitude, Gals_latitude, Gals_x_eci, Gals_y_eci, Gals_z_eci = \
+    Gals_longitude, Gals_latitude, Gals_x_eci, Gals_y_eci, Gals_z_eci, t_eval = \
         sim.sim_orbits_and_gt(Galileo_synced_stats, num_sats, 
                                          time_sim, points_sim, omega_e, mu, earth_rad)
 
@@ -101,8 +47,25 @@ def question_1():
     plot.plot_eci(Galileo_synced_stats, Gals_x_eci, Gals_y_eci, Gals_z_eci,
                               len(Galileo_extract_info), earth_rad)
 
-    position_at_3_times(Gals_longitude, Gals_latitude, Gals_x_eci, Gals_y_eci, Gals_z_eci,
+    comp.position_at_3_times(Gals_longitude, Gals_latitude, Gals_x_eci, Gals_y_eci, Gals_z_eci,
                         num_sats, points_sim)  
-
+    
+    return Gals_x_eci, Gals_y_eci, Gals_z_eci, Galileo_synced_stats, t_eval
+    
+def question_1_part2(Gals_x_eci, Gals_y_eci, Gals_z_eci, Galileo_synced_stats, t_eval):
+    gs_lat_deg = -23.7017       # Latitude of ground station (deg)
+    gs_lon_deg = 133.8735       # Longitude of ground station (deg)
+    gs_h_km = 0.545             # Height about sea level (km)
+    
+    num_sats = len(Galileo_synced_stats)
+    
+    Gals_rng, Gals_az, Gals_el = comp.compute_range_az_el(Gals_x_eci, Gals_y_eci, Gals_z_eci, num_sats, 
+                             t_eval, gs_lat_deg, gs_lon_deg, gs_h_km = gs_h_km)
+    
+    plot.enhanced_range_visibility_analysis(t_eval, Gals_el, Gals_az, Gals_rng, num_sats, min_elevation_deg = 10)
+    
+    plot.plot_sky_tracks_combined(t_eval, Gals_el, Gals_rng, num_sats, min_elevation_deg = 10)
+    
 if __name__ == "__main__":
-    question_1()
+    Gals_x_eci, Gals_y_eci, Gals_z_eci, Galileo_synced_stats, t_eval = question_1_part1()
+    question_1_part2(Gals_x_eci, Gals_y_eci, Gals_z_eci, Galileo_synced_stats, t_eval)

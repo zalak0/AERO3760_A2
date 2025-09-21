@@ -110,7 +110,7 @@ def sim_orbits_and_gt(
         y_eci_sats[i] = y_eci
         z_eci_sats[i] = z_eci
 
-    return alpha_sats, dec_ang_sats, x_eci_sats, y_eci_sats, z_eci_sats
+    return alpha_sats, dec_ang_sats, x_eci_sats, y_eci_sats, z_eci_sats, t_eval
 
 
 def sim_orbit_values(

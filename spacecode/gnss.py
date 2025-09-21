@@ -48,11 +48,11 @@ def solve_GNSS_position(
     x_est = np.array(x_init, dtype=float).copy()
     for _ in range(max_iter):
         H = GNSS_jacobian(gnss_measurements, x_est)
-        
         rho_pred = GNSS_measurement_model(gnss_measurements, x_est)
         residual = pseudoranges - rho_pred
 
-        delta_x = ...       # TODO: Apply NLLS update
+        # Weighted least squares update
+        delta_x = np.linalg.inv(H.T @ weight @ H) @ (H.T @ weight @ residual)
         x_est = x_est + delta_x
 
         if np.linalg.norm(delta_x) < tol:
@@ -65,59 +65,36 @@ def GNSS_jacobian(
     gnss_measurements: List[Tuple[np.ndarray, float]],
     x_est: np.ndarray
 ) -> np.ndarray:
-    """Computes the Jacobian of the GNSS measurements model.
-
-    Args:
-        gnss_measurements (List[Tuple[np.ndarray, float]]): List of GNSS measurements,
-            where each GNSS measurement is a Tuple containing the ECEF position of a
-            GNSS satellite and the pseudo-range of the GNSS receiver to the satellite.
-        x_est (np.ndarray): Estimated state vector of the GNSS receiver (position and clock bias).
-
-    Returns:
-        np.ndarray: The GNSS Jacobian
-    """
     N = len(gnss_measurements)
     x, y, z, _ = x_est
-
     jacobian = np.empty((N, 4))
 
-    for i, measurement in enumerate(gnss_measurements):
-        # Unpack satellite ECEF position from measurement
-        (X_sat, Y_sat, Z_sat), _ = measurement
+    for i, (sat_ecef, _) in enumerate(gnss_measurements):
+        X_sat, Y_sat, Z_sat = sat_ecef
+        dx = x - X_sat
+        dy = y - Y_sat
+        dz = z - Z_sat
+        rho = np.sqrt(dx**2 + dy**2 + dz**2)
 
-        # TODO: define the partial derivatives
-        dpdx = ...
-        dpdy = ...
-        dpdz = ...
-        dpdb = ...
-
-        jacobian[i] = [dpdx, dpdy, dpdz, dpdb]
+        jacobian[i, 0] = dx / rho
+        jacobian[i, 1] = dy / rho
+        jacobian[i, 2] = dz / rho
+        jacobian[i, 3] = const.c
 
     return jacobian
 
-
 def GNSS_measurement_model(
     gnss_measurements: List[Tuple[np.ndarray, float]],
-    x_est: np.ndarray
+    x_est: np.ndarray,
+    gauss_noise : float = 2
 ) -> np.ndarray:
-    """The measurement model of a GNSS measurement
-
-    Args:
-        gnss_measurements (List[Tuple[np.ndarray, float]]): List of GNSS measurements,
-            where each GNSS measurement is a Tuple containing the ECEF position of a
-            GNSS satellite and the pseudo-range of the GNSS receiver to the satellite.
-        x_est (np.ndarray): Estimated state vector of the GNSS receiver (position and clock bias).
-
-    Returns:
-        np.ndarray: Length N vector of expected pseudo-range measurements.
-    """
     N = len(gnss_measurements)
     pseudorange_pred = np.empty(N,)
-    x_ecef = x_est[:3]      # Estimated ECEF position and clock bias
+    x_ecef = x_est[:3]
     clock_bias = x_est[3]
 
-    for i, measurement in enumerate(gnss_measurements):
-        sat_ecef = measurement[0]
-        pseudorange_pred[i] = ...       # TODO: measurement model for a single measurement
-    
+    for i, (sat_ecef, _) in enumerate(gnss_measurements):
+        geometric_range = np.linalg.norm(sat_ecef - x_ecef)
+        pseudorange_pred[i] = geometric_range + const.c * clock_bias + gauss_noise/1000
+
     return pseudorange_pred
