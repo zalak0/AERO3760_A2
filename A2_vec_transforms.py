@@ -46,20 +46,22 @@ def perifocal_to_eci(x_p: np.ndarray, i : float, raan : float, omega : float) ->
     return x_eci
 
 
-def eci_to_lla(r_eci : tuple[float], omega_e : float, dt : float) -> tuple[float, float]:
+def eci_to_lla(r_eci : tuple[float], 
+               dt : float, 
+               omega_e : float = const.ROT_V_EARTH) -> tuple[float, float]:
     """Function for algorithm 4.1, converts to ECI vector to ECEF and hence find
     the longitude and latitude coordinates of the satellite at that specific point
 
     Args:
         r_eci (tuple[float]): Radius vector in ECI frame
-        omega_e (float): Rotational constant of Earth (rad/s)
         dt (float): Time since beginning of simulation
+        omega_e (float): Rotational constant of Earth (rad/s)
 
     Returns:
         tuple[float, float]: _description_
     """
     # Convert ECI radius vector to ECEF radius vector
-    r_ecef = eci_to_ecef(r_eci, omega_e, dt)
+    r_ecef = eci_to_ecef(r_eci, dt)
 
     # Extract components from ECEF vector
     x_ecef = r_ecef[0]
@@ -101,16 +103,16 @@ def geodetic_to_ecef(lat_rad, lon_rad, gs_h_km=0.0):
 
 def eci_to_ecef(
     vector: np.ndarray,
-    omega_e : float,
     delta_t : float,
     reverse = False,
+    omega_e : float = const.ROT_V_EARTH
 ) -> np.ndarray:
     """Converts a vector in ECI frame to ECEF using a rotational matrix
 
     Args:
         vector (tuple[float]): Initial ECI vector
-        omega_e (float): Rotational constant of earth (rad/s)
         delta_t (float): Time since beginning of simulation
+        omega_e (float): Rotational constant of earth (rad/s)
 
     Returns:
         np.ndarray: returns ECEF vector/array
@@ -158,37 +160,6 @@ def elements_to_perifocal(a : float, e : float, theta : float, mu: float) -> tup
     v_p = mu/h * np.array([-np.sin(theta), e + np.cos(theta), 0],
                     dtype = np.float64)
     return r_p, v_p
-
-def eci_to_ecef(
-    vector: np.ndarray,
-    omega_e : float,
-    delta_t : float,
-    reverse = False,
-) -> np.ndarray:
-    """Converts a vector in ECI frame to ECEF using a rotational matrix
-
-    Args:
-        vector (tuple[float]): Initial ECI vector
-        omega_e (float): Rotational constant of earth (rad/s)
-        delta_t (float): Time since beginning of simulation
-
-    Returns:
-        np.ndarray: returns ECEF vector/array
-    """
-    # Compute Earth's rotation angle (in radians)
-    theta_earth = omega_e * delta_t
-
-    rot_matrix = np.array([
-        [ np.cos(theta_earth), -np.sin(theta_earth), 0],
-        [ np.sin(theta_earth),  np.cos(theta_earth), 0],
-        [ 0,                   0,                   1]
-    ])
-    
-    if reverse:
-        rot_matrix =  np.linalg.inv(rot_matrix)  # Invert for reverse transformation
-
-    vec_new = rot_matrix @ vector
-    return vec_new
 
 def ecef_to_enu(r_ecef: np.ndarray, r_site_ecef: np.ndarray, 
                 lat_rad: float, lon_rad: float, reverse: bool = False) -> np.ndarray:

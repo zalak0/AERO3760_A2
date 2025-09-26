@@ -1,6 +1,10 @@
 import numpy as np
+import spacetools.constants as const
 
 def mean_to_true_anomaly(mean_anomaly : float, eccentricity : float):
+    print(mean_anomaly)
+    print(eccentricity)
+    
     # Convert mean anomaly to eccentric anomaly using iterative method
     E = mean_anomaly - eccentricity/2  # Initial guess
     tolerance = 1e-6
@@ -73,3 +77,15 @@ def propagate_mean_anomaly(M0: float, n: float, dt_days: float):
     n_deg_per_day = n * 360.0
     M = M0 + n_deg_per_day * dt_days
     return M % 360.0  # Keep within 0-360 degrees
+
+def psuedorange(geometric_range : float,
+                noise : bool = False,
+                clock_bias : float = 50e-9 * const.c/1000,
+                Gaussian_noise: float = 2):
+    
+    if noise:
+        psuedorange = geometric_range + clock_bias + np.random.normal(0, Gaussian_noise/1e3)
+    else:
+        psuedorange = geometric_range + clock_bias
+    
+    return psuedorange

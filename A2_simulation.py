@@ -4,9 +4,7 @@ import numpy as np
 import A2_vec_transforms as vt
 import A2_formulae as form
 
-def orbital_derivatives(t : tuple[float], y : tuple[float], eccentricity: float,
-                        semimajor_axis : float, inc_ang : float, jtwo : float, period : float,
-                        earth_rad : float, mu : float, string : str) -> np.ndarray:
+def orbital_derivatives(t : tuple[float], y : tuple[float], period : float) -> np.ndarray:
     """Differential/defining function of the satellite, calculating the derivative of
     right angle of ascension, argument of perigee, and mean anomaly using numerical
     analysis (solve_ivp)
@@ -27,16 +25,10 @@ def orbital_derivatives(t : tuple[float], y : tuple[float], eccentricity: float,
     Returns:
         np.ndarray: Array of differential values to update y
     """
-
-    raan_dot = 0
-    omega_dot = 0
-
-    # Rates of change of the orbital elements
-    draan_dt = raan_dot
-    domega_dt = omega_dot
+    
     dmean_dt = 2 * np.pi / period
 
-    return [draan_dt, domega_dt, dmean_dt]
+    return [dmean_dt]
     
 def sim_orbits_and_gt(
     Galileo_stats, num_sats, time_sim, points_sim, 
@@ -58,27 +50,22 @@ def sim_orbits_and_gt(
         aswell as x,y and z components of ECI orbit
     """
     
-    alpha_sats = np.zeros((num_sats, points_sim))
-    dec_ang_sats = np.zeros((num_sats, points_sim))
-    x_eci_sats = np.zeros((num_sats, points_sim))
-    y_eci_sats = np.zeros((num_sats, points_sim))
-    z_eci_sats = np.zeros((num_sats, points_sim))
-    
-    for i in range(num_sats):
+    for sat_num in range(num_sats):
         
-        print(f"Simulating orbit for {Galileo_stats[i]["name"]}...")
+        print(f"Simulating orbit for {Galileo_stats[sat_num]["name"]}...")
         period, semimajor_axis = \
-            form.calculate_orbital_parameters(Galileo_stats[i]["eccentricity"],
-                                              Galileo_stats[i]["mean_motion"],
+            form.calculate_orbital_parameters(Galileo_stats[sat_num]["eccentricity"],
+                                              Galileo_stats[sat_num]["mean_motion"],
                                               mu, earth_rad)
+            
+        Galileo_stats[sat_num]["period"] = period
+        Galileo_stats[sat_num]["semimajor_axis"] = semimajor_axis
 
         # The time the satellite has covered w.r.t perigee
-        t0 = np.radians(Galileo_stats[i]["mean_anomaly"])/(2*np.pi) * period
+        t0 = np.radians(Galileo_stats[sat_num]["mean_anomaly"])/(2*np.pi) * period
 
         # Initial vector for numerical analysis
-        y0 = [np.radians(Galileo_stats[i]["raan"]), 
-              np.radians(Galileo_stats[i]["arg_perigee"]), 
-              np.radians(Galileo_stats[i]["mean_anomaly"])]
+        y0 = [np.radians(Galileo_stats[sat_num]["mean_anomaly"])]
 
         # The time span of the simulation
         t_span = [t0, t0 + time_sim]
@@ -90,33 +77,29 @@ def sim_orbits_and_gt(
         # Solve the differential equations
         sol = solve_ivp(orbital_derivatives, 
                         t_span, y0, 
-                        args=(Galileo_stats[i]["eccentricity"], semimajor_axis,
-                              Galileo_stats[i]["inclination"], 0, period, 0 ,
-                              mu, "ideal"), t_eval=t_eval)
+                        args=(period,), t_eval=t_eval)
 
         # Extract results
-        raan_sol, omega_sol, mean_anomaly_sol = sol.y
+        mean_anomaly_sol = sol.y[0]
 
-        # Simulate the latitude and longitude of the satellite (to represent ground-track)
+        # Translate simulation to convert satellite position in ECI frame
+        # and find latitude and longitude arrays
         alpha, dec_ang, x_eci, y_eci, z_eci, v_eci =  \
-                sim_orbit_values(Galileo_stats[i]["eccentricity"], semimajor_axis,
-                                 Galileo_stats[i]["inclination"], t_eval, raan_sol,
-                                 omega_sol, mean_anomaly_sol,
-                                 omega_e, mu)
+                sim_orbit_values(Galileo_stats, t_eval, mean_anomaly_sol, 
+                                 sat_num, omega_e, mu)
+                
+        Galileo_stats[sat_num]["x_eci"] = x_eci
+        Galileo_stats[sat_num]["y_eci"] = y_eci
+        Galileo_stats[sat_num]["z_eci"] = z_eci
+        Galileo_stats[sat_num]["alpha"] = alpha      
+        Galileo_stats[sat_num]["dec_ang"] = dec_ang    
 
-        alpha_sats[i] = alpha
-        dec_ang_sats[i] = dec_ang
-        x_eci_sats[i] = x_eci
-        y_eci_sats[i] = y_eci
-        z_eci_sats[i] = z_eci
-
-    return alpha_sats, dec_ang_sats, x_eci_sats, y_eci_sats, z_eci_sats, t_eval
+    return Galileo_stats, t_eval
 
 
 def sim_orbit_values(
-    eccentricity : float, semimajor_axis : float, inc_ang : float,
-    t_eval : tuple[float], 
-    raan_sol : tuple[float], omega_sol : tuple[float], mean_anomaly_sol : tuple[float], 
+    Galileo_stats: dict[float], t_eval : tuple[float], 
+    mean_anomaly_sol : tuple[float], sat_num : int,
     omega_e : float, mu : float
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     
@@ -155,13 +138,21 @@ def sim_orbit_values(
     # Simulate the latitude and longitude of the satellite (to represent ground-track)
     for i in range(len(t_eval)):
         # Find true anomaly, since mean anomaly changes due to J2
-        theta = form.mean_to_true_anomaly(mean_anomaly_sol[i], eccentricity)
+        
+        theta = form.mean_to_true_anomaly(mean_anomaly_sol[i],  Galileo_stats[sat_num]["eccentricity"])
 
         # Find radius of satellite in perifocal frame then switch to ECI frame
-        r_pff, v_pff = vt.elements_to_perifocal(semimajor_axis, eccentricity, theta, mu)
-        r_eci = vt.perifocal_to_eci(r_pff, np.radians(inc_ang), raan_sol[i], omega_sol[i])
-        v_eci[i, :] = vt.perifocal_to_eci(v_pff, np.radians(inc_ang), raan_sol[i], omega_sol[i])
 
+        r_pff, v_pff = vt.elements_to_perifocal(Galileo_stats[sat_num]["semimajor_axis"], 
+                                                Galileo_stats[sat_num]["eccentricity"], theta, mu)
+        
+        r_eci = vt.perifocal_to_eci(r_pff, np.radians(Galileo_stats[sat_num]["inclination"]), 
+                                    np.radians(Galileo_stats[sat_num]["raan"]), 
+                                    np.radians(Galileo_stats[sat_num]["arg_perigee"]))
+        v_eci[i, :] = vt.perifocal_to_eci(v_pff, np.radians(Galileo_stats[sat_num]["inclination"]), 
+                                    np.radians(Galileo_stats[sat_num]["raan"]), 
+                                    np.radians(Galileo_stats[sat_num]["arg_perigee"]))
+        
         # Extract ECI radius vector into component form for plotting
         x_eci[i] = r_eci[0]
         y_eci[i] = r_eci[1]
